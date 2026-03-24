@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import json
 import os
 from typing import Union, List, Optional
 import re
@@ -24,26 +25,30 @@ class RichHideMyEmail(HideMyEmail):
         self.table = Table()
 
         if os.path.exists(self._cookie_file):
-            # load in a cookie string from file
             with open(self._cookie_file, "r") as f:
-                self.cookies = [line for line in f if not line.startswith("//")][0]
+                content = f.read().strip()
+            # Support both JSON array and raw cookie string formats
+            if content.startswith("["):
+                cookies = json.loads(content)
+                self.cookies = "; ".join(f'{c["name"]}={c["value"]}' for c in cookies)
+            else:
+                self.cookies = content.split("\n")[0]
         else:
             self.console.log(
                 '[bold yellow][WARN][/] No "cookie.txt" file found! Generation might not work due to unauthorized access.'
             )
 
     async def _generate_one(self) -> Union[str, None]:
-        # First, generate an email
         gen_res = await self.generate_email()
 
         if not gen_res:
             return
         elif "success" not in gen_res or not gen_res["success"]:
-            error = gen_res["error"] if "error" in gen_res else {}
+            error = gen_res.get("error", {})
             err_msg = "Unknown"
-            if type(error) == int and "reason" in gen_res:
+            if isinstance(error, int) and "reason" in gen_res:
                 err_msg = gen_res["reason"]
-            elif type(error) == dict and "errorMessage" in error:
+            elif isinstance(error, dict) and "errorMessage" in error:
                 err_msg = error["errorMessage"]
             self.console.log(
                 f"[bold red][ERR][/] - Failed to generate email. Reason: {err_msg}"
@@ -51,26 +56,7 @@ class RichHideMyEmail(HideMyEmail):
             return
 
         email = gen_res["result"]["hme"]
-        self.console.log(f'[50%] "{email}" - Successfully generated')
-
-        # Then, reserve it
-        reserve_res = await self.reserve_email(email)
-
-        if not reserve_res:
-            return
-        elif "success" not in reserve_res or not reserve_res["success"]:
-            error = reserve_res["error"] if "error" in reserve_res else {}
-            err_msg = "Unknown"
-            if type(error) == int and "reason" in reserve_res:
-                err_msg = reserve_res["reason"]
-            elif type(error) == dict and "errorMessage" in error:
-                err_msg = error["errorMessage"]
-            self.console.log(
-                f'[bold red][ERR][/] "{email}" - Failed to reserve email. Reason: {err_msg}'
-            )
-            return
-
-        self.console.log(f'[100%] "{email}" - Successfully reserved')
+        self.console.log(f'[bold green][OK][/] "{email}" - Successfully created')
         return email
 
     async def _generate(self, num: int):
@@ -90,7 +76,6 @@ class RichHideMyEmail(HideMyEmail):
                     Text.assemble(("How many iCloud emails you want to generate?")),
                     console=self.console,
                 )
-
                 count = int(s)
             self.console.log(f"Generating {count} email(s)...")
             self.console.rule()
@@ -109,9 +94,8 @@ class RichHideMyEmail(HideMyEmail):
 
                 self.console.rule()
                 self.console.log(
-                    f':star: Emails have been saved into the "emails.txt" file'
+                    f'Emails have been saved into the "emails.txt" file'
                 )
-
                 self.console.log(
                     f"[bold green]All done![/] Successfully generated [bold green]{len(emails)}[/] email(s)"
                 )
@@ -126,14 +110,14 @@ class RichHideMyEmail(HideMyEmail):
             return
 
         if "success" not in gen_res or not gen_res["success"]:
-            error = gen_res["error"] if "error" in gen_res else {}
+            error = gen_res.get("error", {})
             err_msg = "Unknown"
-            if type(error) == int and "reason" in gen_res:
+            if isinstance(error, int) and "reason" in gen_res:
                 err_msg = gen_res["reason"]
-            elif type(error) == dict and "errorMessage" in error:
+            elif isinstance(error, dict) and "errorMessage" in error:
                 err_msg = error["errorMessage"]
             self.console.log(
-                f"[bold red][ERR][/] - Failed to generate email. Reason: {err_msg}"
+                f"[bold red][ERR][/] - Failed to list emails. Reason: {err_msg}"
             )
             return
 
@@ -144,18 +128,7 @@ class RichHideMyEmail(HideMyEmail):
 
         for row in gen_res["result"]["hmeEmails"]:
             if row["isActive"] == active:
-                if search is not None and re.search(search, row["label"]):
-                    self.table.add_row(
-                        row["label"],
-                        row["hme"],
-                        str(
-                            datetime.datetime.fromtimestamp(
-                                row["createTimestamp"] / 1000
-                            )
-                        ),
-                        str(row["isActive"]),
-                    )
-                else:
+                if search is None or re.search(search, row["label"]):
                     self.table.add_row(
                         row["label"],
                         row["hme"],

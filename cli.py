@@ -44,10 +44,3 @@ cli.add_command(generatecommand, name="generate")
 
 if __name__ == "__main__":
     cli()
-
-if __name__ == "__main__":
-    loop = asyncio.new_event_loop()
-    try:
-        loop.run_until_complete(generate(None))
-    except KeyboardInterrupt:
-        pass

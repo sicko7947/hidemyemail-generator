@@ -4,5 +4,7 @@ build/
 dist/
 emails.txt
 cookie.txt
+cookie.json
 **/.DS_Store
 *.spec
+*.har
